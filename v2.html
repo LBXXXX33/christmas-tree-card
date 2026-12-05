@@ -198,9 +198,11 @@ button[aria-pressed="false"] { color: var(--muted); }
 (function () {
   var fallback = document.getElementById('fallback');
   var canvas = document.getElementById('scene');
+  var isMobile = window.innerWidth < 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
   var gl = null;
   try {
-    gl = canvas.getContext('webgl', { antialias: true, alpha: true }) || canvas.getContext('experimental-webgl');
+    var glOpts = { antialias: !isMobile, alpha: true, depth: false, stencil: false, powerPreference: 'high-performance' };
+    gl = canvas.getContext('webgl', glOpts) || canvas.getContext('experimental-webgl', glOpts);
   } catch (e) { gl = null; }
   if (!gl) { fallback.hidden = false; return; }
 
@@ -234,10 +236,11 @@ button[aria-pressed="false"] { color: var(--muted); }
     var tier = (f * TIERS) % 1;
     return R * (1 - f) * (0.74 + 0.26 * (1 - tier));
   }
+  var sizeMul = isMobile ? 1.12 : 1.0;
   function add(x, y, z, r, g, b, size) {
     P.push(x, y, z);
     C.push(r, g, b);
-    S.push(size);
+    S.push(size * sizeMul);
     PH.push(Math.random());
     var u = Math.random() * 2 - 1, a = Math.random() * TAU, s = Math.sqrt(1 - u * u);
     var dist = 4 + Math.random() * 9;
@@ -254,7 +257,8 @@ button[aria-pressed="false"] { color: var(--muted); }
 
   var i, y, r, a, c;
   // needles
-  for (i = 0; i < 11000; i++) {
+  var needleN = isMobile ? 6200 : 11000;
+  for (i = 0; i < needleN; i++) {
     y = Math.max(0.05, H * (1 - Math.cbrt(Math.random())));
     r = radiusAt(y) * (Math.random() < 0.8 ? 0.8 + 0.2 * Math.random() : Math.sqrt(Math.random()) * 0.8);
     a = Math.random() * TAU;
@@ -280,8 +284,8 @@ button[aria-pressed="false"] { color: var(--muted); }
           Math.sin(aa) * rr + (Math.random() - 0.5) * 0.08, cr, cg, cb, size);
     }
   }
-  spiral(1500, 6.5, 0, 0.75, 0.55, 0.18, 0.1);
-  spiral(1100, 5.5, Math.PI, 0.7, 0.7, 0.75, 0.08);
+  spiral(isMobile ? 900 : 1500, 6.5, 0, 0.75, 0.55, 0.18, 0.1);
+  spiral(isMobile ? 650 : 1100, 5.5, Math.PI, 0.7, 0.7, 0.75, 0.08);
   // ornaments
   var palette = [[0.9, 0.2, 0.25], [0.95, 0.75, 0.3], [0.4, 0.7, 1.0], [1.0, 0.5, 0.75]];
   for (i = 0; i < 48; i++) {
@@ -306,8 +310,8 @@ button[aria-pressed="false"] { color: var(--muted); }
     }
     return inside;
   }
-  var placed = 0;
-  while (placed < 700) {
+  var placed = 0, starN = isMobile ? 420 : 700;
+  while (placed < starN) {
     var sx = (Math.random() - 0.5) * 1.8, sy = (Math.random() - 0.5) * 1.8;
     if (!inStar(sx, sy)) continue;
     add(sx, yc + sy, (Math.random() - 0.5) * 0.25, 0.95, 0.75, 0.25, 0.07 + Math.random() * 0.05);
@@ -316,7 +320,8 @@ button[aria-pressed="false"] { color: var(--muted); }
   add(0, yc, 0, 0.25, 0.17, 0.04, 3.2);
   add(0, yc, 0, 0.6, 0.45, 0.12, 0.9);
   // snowy ground
-  for (i = 0; i < 1500; i++) {
+  var groundN = isMobile ? 800 : 1500;
+  for (i = 0; i < groundN; i++) {
     r = Math.sqrt(Math.random()) * 6.5;
     a = Math.random() * TAU;
     add(Math.cos(a) * r, -0.05 + Math.random() * 0.1, Math.sin(a) * r, 0.25, 0.32, 0.45, 0.08);
@@ -324,7 +329,7 @@ button[aria-pressed="false"] { color: var(--muted); }
   var treeCount = P.length / 3;
 
   /* ---------- falling snow ---------- */
-  var SN = 1400, sp = [], ss = [], sv = [];
+  var SN = isMobile ? 750 : 1400, sp = [], ss = [], sv = [];
   for (i = 0; i < SN; i++) {
     sp.push((Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24);
     ss.push(0.04 + Math.random() * 0.06);
@@ -413,52 +418,55 @@ button[aria-pressed="false"] { color: var(--muted); }
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
     return b;
   }
+  function bindAttrs(prog, list) {
+    return list.map(function (at) {
+      return [gl.getAttribLocation(prog, at[0]), at[1], at[2]];
+    }).filter(function (at) { return at[0] >= 0; });
+  }
   var tree = {
     prog: treeProg,
-    attrs: [
+    attrs: bindAttrs(treeProg, [
       ['position', makeBuffer(P), 3],
       ['aScatter', makeBuffer(SC), 3],
       ['aColor', makeBuffer(C), 3],
       ['aSize', makeBuffer(S), 1],
       ['aPhase', makeBuffer(PH), 1]
-    ],
+    ]),
     u: {}
   };
   var snow = {
     prog: snowProg,
-    attrs: [
+    attrs: bindAttrs(snowProg, [
       ['position', makeBuffer(sp), 3],
       ['aSize', makeBuffer(ss), 1],
       ['aSpeed', makeBuffer(sv), 1]
-    ],
+    ]),
     u: {}
   };
   ['uMV', 'uProj', 'uTime', 'uMix', 'uScale', 'uGain'].forEach(function (n) { tree.u[n] = gl.getUniformLocation(treeProg, n); });
   ['uMV', 'uProj', 'uTime', 'uScale'].forEach(function (n) { snow.u[n] = gl.getUniformLocation(snowProg, n); });
 
-  function drawPoints(obj, count) {
+  function drawPoints(obj) {
     gl.useProgram(obj.prog);
-    var locs = [];
-    obj.attrs.forEach(function (at) {
-      var loc = gl.getAttribLocation(obj.prog, at[0]);
-      if (loc < 0) return;
+    for (var i = 0; i < obj.attrs.length; i++) {
+      var at = obj.attrs[i];
       gl.bindBuffer(gl.ARRAY_BUFFER, at[1]);
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, at[2], gl.FLOAT, false, 0, 0);
-      locs.push(loc);
-    });
-    return locs;
+      gl.enableVertexAttribArray(at[0]);
+      gl.vertexAttribPointer(at[0], at[2], gl.FLOAT, false, 0, 0);
+    }
   }
-  function finishPoints(locs, count) {
+  function finishPoints(obj, count) {
     gl.drawArrays(gl.POINTS, 0, count);
-    locs.forEach(function (l) { gl.disableVertexAttribArray(l); });
+    for (var i = 0; i < obj.attrs.length; i++) {
+      gl.disableVertexAttribArray(obj.attrs[i][0]);
+    }
   }
 
   /* ---------- sizing ---------- */
   var proj = persp(FOV, 1, 0.1, 100), scale = 800, baseDist = 18, viewAspect = 1;
   function resize() {
     var w = Math.max(window.innerWidth, 1), h = Math.max(window.innerHeight, 1);
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
     canvas.width = Math.floor(w * dpr);
     canvas.height = Math.floor(h * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -632,7 +640,10 @@ button[aria-pressed="false"] { color: var(--muted); }
   var hint = document.getElementById('hint');
   var defaultHint = hint.textContent;
   var handOn = false, handOpen = 0, handSeen = -1e9, lastLive = null, pinchOn = false, handSteer = 0;
-  var landmarker = null, stream = null, lastVT = -1, starting = false;
+  var landmarker = null, stream = null, lastVT = -1, lastDetect = 0, lastHintMsg = '', starting = false;
+  function setHint(msg) {
+    if (lastHintMsg !== msg) { lastHintMsg = msg; hint.textContent = msg; }
+  }
 
   function stopHand(keepHint) {
     handOn = false;
@@ -649,9 +660,10 @@ button[aria-pressed="false"] { color: var(--muted); }
 
   function detectLoop() {
     if (!handOn) return;
-    if (video.readyState >= 2 && video.currentTime !== lastVT) {
+    var t = performance.now();
+    if (!document.hidden && video.readyState >= 2 && video.currentTime !== lastVT && t - lastDetect >= 75) {
       lastVT = video.currentTime;
-      var t = performance.now();
+      lastDetect = t;
       var res = landmarker.detectForVideo(video, t);
       if (res && res.landmarks && res.landmarks.length) {
         var L = res.landmarks[0];
@@ -673,8 +685,8 @@ button[aria-pressed="false"] { color: var(--muted); }
           }
           handSeen = t;
           if (!viewing) {
-            hint.textContent = pinchOn ? '👌 捏合 · 看照片'
-              : (handOpen > 0.55 ? '🖐️ 张手 · 散开星海（左右移手可旋转）' : '✊ 握拳 · 聚合成树');
+            setHint(pinchOn ? '👌 捏合 · 看照片'
+              : (handOpen > 0.55 ? '🖐️ 张手 · 散开星海（左右移手可旋转）' : '✊ 握拳 · 聚合成树'));
           }
         }
       }
@@ -719,7 +731,7 @@ button[aria-pressed="false"] { color: var(--muted); }
         }
       }
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false
+        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 24 } }, audio: false
       });
       video.srcObject = stream;
       await video.play();
@@ -1051,6 +1063,8 @@ button[aria-pressed="false"] { color: var(--muted); }
 
   var last = performance.now(), time = 0;
   function frame(now) {
+    requestAnimationFrame(frame);
+    if (document.hidden) { last = now; return; }
     var dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     time += dt;
@@ -1084,29 +1098,27 @@ button[aria-pressed="false"] { color: var(--muted); }
 
     // tree: additive glow
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-    var locs = drawPoints(tree);
+    drawPoints(tree);
     gl.uniformMatrix4fv(tree.u.uMV, false, treeMV);
     gl.uniformMatrix4fv(tree.u.uProj, false, proj);
     gl.uniform1f(tree.u.uTime, time);
     gl.uniform1f(tree.u.uMix, mix);
     gl.uniform1f(tree.u.uScale, scale);
     gl.uniform1f(tree.u.uGain, 2.2 * (1 - 0.75 * viewLevel));
-    finishPoints(locs, treeCount);
+    finishPoints(tree, treeCount);
 
     drawPhotoList(pstate.front, treeMV, time, 1.0);
 
     // snow: normal blending, stays still while the tree turns
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    locs = drawPoints(snow);
+    drawPoints(snow);
     gl.uniformMatrix4fv(snow.u.uMV, false, view);
     gl.uniformMatrix4fv(snow.u.uProj, false, proj);
     gl.uniform1f(snow.u.uTime, reduce ? 0 : time);
     gl.uniform1f(snow.u.uScale, scale);
-    finishPoints(locs, SN);
+    finishPoints(snow, SN);
 
     drawPhotoList(pstate.focus, treeMV, time, 1.0, true);
-
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 })();
