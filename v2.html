@@ -693,16 +693,22 @@ button[aria-pressed="false"] { color: var(--muted); }
     hint.textContent = '正在加载手势模型，请稍候…';
     try {
       if (!landmarker) {
-        var visionBase = VISION_CDN;
+        var isHttp = window.location.protocol !== 'file:';
+        var visionBase = isHttp ? './assets/mediapipe' : VISION_CDN;
         var vision;
         try {
-          vision = await import(VISION_CDN + '/vision_bundle.mjs');
+          vision = await import(visionBase + '/vision_bundle.js');
         } catch (e1) {
-          visionBase = VISION_BACKUP;
-          vision = await import(VISION_BACKUP + '/vision_bundle.mjs');
+          try {
+            visionBase = VISION_CDN;
+            vision = await import(VISION_CDN + '/vision_bundle.js');
+          } catch (e2) {
+            visionBase = VISION_BACKUP;
+            vision = await import(VISION_BACKUP + '/vision_bundle.js');
+          }
         }
         var fileset = await vision.FilesetResolver.forVisionTasks(visionBase + '/wasm');
-        var modelPath = window.location.protocol === 'file:' ? MODEL_REMOTE : './assets/hand_landmarker.task';
+        var modelPath = isHttp ? './assets/hand_landmarker.task' : MODEL_REMOTE;
         var opts = function (delegate, mPath) {
           return { baseOptions: { modelAssetPath: mPath, delegate: delegate }, runningMode: 'VIDEO', numHands: 1 };
         };
@@ -732,7 +738,7 @@ button[aria-pressed="false"] { color: var(--muted); }
       stopHand(true);
       hint.textContent = name === 'NotAllowedError' ? '没有拿到摄像头权限，在浏览器地址栏允许后再试一次'
         : name === 'NotFoundError' ? '没找到摄像头'
-        : '手势模型加载失败，检查网络后再试';
+        : '手势模型加载失败：' + ((err && err.message) ? err.message.slice(0, 60) : '请检查网络后再试');
     }
     starting = false;
     btnHand.disabled = false;
