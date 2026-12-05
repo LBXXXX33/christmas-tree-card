@@ -952,7 +952,7 @@ button[aria-pressed="false"] { color: var(--muted); }
     viewing = want;
     if (viewing) {
       viewTimer += dt;
-      if (viewTimer >= 3.5) {
+      if (viewTimer >= 2) {
         viewTimer = 0;
         focusIdx = (focusIdx + 1) % photos.length;
         announce();
