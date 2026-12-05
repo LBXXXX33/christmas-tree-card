@@ -235,6 +235,22 @@
           <a id="openGesture" class="btn primary-gold" href="gesture.html">立即预览版本二</a>
         </div>
       </article>
+
+      <article class="card">
+        <div>
+          <span class="badge gold">版本三 · 原生 WebGL 极速版</span>
+          <h2>手势照片树 v2（零库极速）</h2>
+          <p>纯原生 WebGL 渲染 + 本地化手势模型，体积超轻、手机秒开，支持捏合看照片、音乐与定制祝福。</p>
+          <ul class="features">
+            <li>内置 11,000+ 粒子 + 1,400 飘雪 + 拍立得相框</li>
+            <li>本地托管手势模型，微信/国内网络更快加载</li>
+            <li>支持添加多张本地照片、八音盒与分享链接</li>
+          </ul>
+        </div>
+        <div class="btn-row">
+          <a id="openV2" class="btn primary-gold" href="v2.html">立即预览版本三</a>
+        </div>
+      </article>
     </section>
 
     <section class="builder">
@@ -273,6 +289,13 @@
           </div>
           <div id="gestureUrl" class="url-preview"></div>
         </div>
+        <div class="link-item">
+          <div class="link-item-head">
+            <span>版本三链接（原生 WebGL v2）</span>
+            <button class="btn" type="button" data-copy="v2">复制链接</button>
+          </div>
+          <div id="v2Url" class="url-preview"></div>
+        </div>
       </div>
     </section>
 
@@ -287,8 +310,10 @@
     const msgInput = document.getElementById("msgInput");
     const classicUrlEl = document.getElementById("classicUrl");
     const gestureUrlEl = document.getElementById("gestureUrl");
+    const v2UrlEl = document.getElementById("v2Url");
     const openClassic = document.getElementById("openClassic");
     const openGesture = document.getElementById("openGesture");
+    const openV2 = document.getElementById("openV2");
     const toast = document.getElementById("toast");
 
     function buildRelativeUrl(page) {
@@ -310,10 +335,13 @@
     function updateLinks() {
       const classicRel = buildRelativeUrl("classic.html");
       const gestureRel = buildRelativeUrl("gesture.html");
+      const v2Rel = buildRelativeUrl("v2.html");
       openClassic.href = classicRel;
       openGesture.href = gestureRel;
+      openV2.href = v2Rel;
       classicUrlEl.textContent = buildAbsoluteUrl("classic.html");
       gestureUrlEl.textContent = buildAbsoluteUrl("gesture.html");
+      v2UrlEl.textContent = buildAbsoluteUrl("v2.html");
     }
 
     function showToast(text) {
@@ -325,9 +353,10 @@
 
     document.querySelectorAll("[data-copy]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        const target = btn.getAttribute("data-copy") === "classic"
+        const key = btn.getAttribute("data-copy");
+        const target = key === "classic"
           ? classicUrlEl.textContent
-          : gestureUrlEl.textContent;
+          : (key === "gesture" ? gestureUrlEl.textContent : v2UrlEl.textContent);
         try {
           await navigator.clipboard.writeText(target);
           showToast("已复制专属贺卡链接");
