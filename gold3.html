@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>鎏金圣诞树</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root {
+  /* Layout: full-bleed night scene, a 3D particle tree in the middle, title top-left, camera preview top-right, countdown dock bottom-center.
+     Palette: deep emerald night, burnished gold, champagne. Single dark look by design. */
+  --bg: #030d09;
+  --bg-glow: #0d3a2a;
+  --gold: #e9c46a;
+  --gold-soft: rgba(233, 196, 106, 0.28);
+  --champagne: #f7e9c8;
+  --ink: #d7e6dd;
+  --glass: rgba(8, 28, 21, 0.62);
+  --display: 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  --sans: 'Inter', system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html { height: 100%; background: var(--bg); }
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background:
+    radial-gradient(ellipse 55% 55% at 50% 50%, var(--bg-glow) 0%, rgba(5, 20, 14, 0) 72%),
+    radial-gradient(ellipse 80% 35% at 50% 100%, rgba(233, 196, 106, 0.12), rgba(233, 196, 106, 0) 70%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; z-index: 0; }
+#c:active { cursor: grabbing; }
+.ui {
+  position: relative; z-index: 1; height: 100%;
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding-block: 20px; pointer-events: none;
+}
+.ui > * { pointer-events: none; }
+.brand { max-width: 22rem; }
+.eyebrow { margin: 0 0 10px; font-size: 0.7rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gold); opacity: 0.85; }
+h1 {
+  margin: 0; font-family: var(--display); font-style: italic; font-weight: 600;
+  font-size: clamp(2.3rem, 6.4vw, 4.6rem); line-height: 0.95; text-wrap: balance;
+  background: linear-gradient(180deg, #fff3d0 0%, var(--gold) 60%, #b98a30 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.zh { margin: 14px 0 0; font-family: var(--display); font-size: clamp(1rem, 2.4vw, 1.35rem); letter-spacing: 0.5em; color: var(--champagne); opacity: 0.8; }
+.dock { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.dock > * { pointer-events: auto; }
+.count-title { margin: 0; font-size: 0.68rem; letter-spacing: 0.34em; color: var(--gold); opacity: 0.85; }
+.count {
+  display: flex; gap: clamp(10px, 2.6vw, 24px); padding: 12px 24px;
+  border: 1px solid var(--gold-soft); border-radius: 16px;
+  background: var(--glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.cell { min-width: 46px; text-align: center; }
+.num { font-family: var(--display); font-weight: 600; font-size: clamp(1.7rem, 4.6vw, 2.4rem); line-height: 1; color: var(--champagne); font-variant-numeric: tabular-nums; }
+.lab { margin-top: 5px; font-size: 0.62rem; letter-spacing: 0.3em; color: var(--gold); opacity: 0.8; }
+.today { padding: 14px 28px; font-family: var(--display); font-size: 1.5rem; color: var(--champagne); border: 1px solid var(--gold-soft); border-radius: 16px; background: var(--glass); }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.btn {
+  font: 500 0.8rem var(--sans); letter-spacing: 0.14em; color: var(--champagne);
+  padding: 8px 20px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--gold-soft); background: rgba(8, 28, 21, 0.45);
+  transition: background 0.2s, border-color 0.2s;
+}
+.btn:hover { background: rgba(233, 196, 106, 0.14); border-color: var(--gold); }
+.btn[aria-pressed="true"] { border-color: var(--gold); background: rgba(233, 196, 106, 0.18); }
+.btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.hint { margin: 0; font-size: 0.72rem; letter-spacing: 0.12em; opacity: 0.55; text-align: center; }
+#fallback { position: fixed; inset: 0; display: grid; place-items: center; z-index: 6; font-family: var(--display); font-size: 1.3rem; line-height: 1.6; color: var(--champagne); text-align: center; padding: 24px; }
+.cam {
+  position: fixed; z-index: 6; margin: 0; width: 148px;
+  top: calc(20px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
+  border: 1px solid var(--gold-soft); border-radius: 12px; overflow: hidden; background: var(--glass);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.cam video { display: block; width: 100%; height: 111px; object-fit: cover; transform: scaleX(-1); background: #000; }
+.cam figcaption { padding: 6px 8px 7px; font-size: 0.7rem; letter-spacing: 0.08em; color: var(--champagne); text-align: center; }
+.toast {
+  position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); max-width: min(92vw, 30rem); margin: 0;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  padding: 10px 18px; border-radius: 12px; font-size: 0.82rem; line-height: 1.5; text-align: center;
+  color: var(--champagne); border: 1px solid var(--gold-soft); background: var(--glass);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.lb {
+  position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: rgba(3, 13, 9, 0.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); cursor: zoom-out;
+  padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px));
+}
+.lb img { max-width: 88vw; max-height: 78vh; object-fit: contain; border: 10px solid var(--champagne); border-bottom-width: 36px; border-radius: 3px; box-shadow: 0 0 60px rgba(233, 196, 106, 0.25); }
+.lb p { margin: 0; font-size: 0.74rem; letter-spacing: 0.2em; color: var(--gold); opacity: 0.8; }
+.lb img.pop { animation: pop 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+@keyframes pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.lb .bar { display: none; width: min(60vw, 320px); height: 2px; position: relative; overflow: hidden; background: rgba(233, 196, 106, 0.2); }
+.lb.auto .bar { display: block; }
+.lb .bar::after { content: ""; position: absolute; inset: 0; background: var(--gold); transform-origin: left; transform: scaleX(0); }
+.lb.auto .bar::after { animation: fill 2s linear forwards; }
+@keyframes fill { to { transform: scaleX(1); } }
+</style>
+</head>
+<body>
+
+<canvas id="c" aria-label="由粒子组成的 3D 圣诞树，可拖动旋转"></canvas>
+<div id="fallback" hidden></div>
+<main class="ui">
+  <header class="brand">
+    <p class="eyebrow">Season’s Greetings 2026</p>
+    <h1>Merry Christmas</h1>
+    <p class="zh">圣诞快乐</p>
+  </header>
+  <section class="dock">
+    <p class="count-title" id="ctitle">距离圣诞节还有</p>
+    <div class="count" id="count">
+      <div class="cell"><div class="num" id="d">00</div><div class="lab">天</div></div>
+      <div class="cell"><div class="num" id="h">00</div><div class="lab">时</div></div>
+      <div class="cell"><div class="num" id="m">00</div><div class="lab">分</div></div>
+      <div class="cell"><div class="num" id="s">00</div><div class="lab">秒</div></div>
+    </div>
+    <div class="today" id="today" hidden>今天是圣诞节，节日快乐</div>
+    <div class="actions">
+      <button class="btn" id="bPhoto" type="button">添加照片</button>
+      <button class="btn" id="bGesture" type="button" aria-pressed="false">手势控制</button>
+      <button class="btn" id="bAssemble" type="button">散开</button>
+      <button class="btn" id="bSpin" type="button" aria-pressed="true">自转</button>
+    </div>
+    <p class="hint">拖动旋转 · 滚轮缩放 · 点击树身聚散 · 点击照片放大 · 手势捏合看照片</p>
+  </section>
+</main>
+<figure class="cam" id="camBox" hidden>
+  <video id="cam" playsinline muted></video>
+  <figcaption id="camState">准备中</figcaption>
+</figure>
+<input id="file" type="file" accept="image/*" multiple hidden>
+<div class="lb" id="lb" hidden><img id="lbImg" alt="照片放大"><i class="bar"></i><p id="lbNote">点击任意处关闭</p></div>
+<p class="toast" id="toast" role="status" hidden></p>
+
+<script>
+(function () {
+  /* ---------- helpers ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var toastTimer = 0;
+  function toast(msg, ms) {
+    var t = $('toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, ms || 6000);
+  }
+  function showFallback(msg) { var f = $('fallback'); f.textContent = msg; f.hidden = false; }
+
+  /* load a script from the first CDN that answers; a silent hang counts as a failure after 7s */
+  function loadScript(list, test, ok, bad) {
+    var i = 0;
+    (function next() {
+      if (test()) { ok(); return; }
+      if (i >= list.length) { bad(); return; }
+      var s = document.createElement('script'), settled = false, src = list[i++], t;
+      function skip() { if (settled) return; settled = true; clearTimeout(t); next(); }
+      t = setTimeout(skip, 7000);
+      s.onload = function () { if (settled) return; settled = true; clearTimeout(t); ok(src); };
+      s.onerror = skip; s.src = src; document.head.appendChild(s);
+    })();
+  }
+
+  
+
+  var booted = false;
+  loadScript([
+    './lib/three/build/three.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+    'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+    'https://unpkg.com/three@0.128.0/build/three.min.js',
+    'https://cdn.bootcdn.net/ajax/libs/three.js/r128/three.min.js',
+    'https://cdn.staticfile.net/three.js/r128/three.min.js'
+  ], function () { return typeof THREE !== 'undefined'; }, function () {
+    if (booted) return; booted = true; boot();
+  }, function () {
+    showFallback('Three.js 库没能加载，通常是网络暂时无法访问 CDN。请检查网络后刷新页面重试。');
+  });
+
+  function boot() {
+    var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    /* ---------- countdown ---------- */
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function tick() {
+      var now = new Date(), y = now.getFullYear();
+      var start = new Date(y, 11, 25, 0, 0, 0), end = new Date(y, 11, 26, 0, 0, 0);
+      var isDay = now >= start && now < end;
+      $('today').hidden = !isDay; $('count').hidden = isDay; $('ctitle').hidden = isDay;
+      if (isDay) return;
+      var target = now >= end ? new Date(y + 1, 11, 25, 0, 0, 0) : start;
+      var sec = Math.floor(Math.max(0, target - now) / 1000);
+      $('d').textContent = pad(Math.floor(sec / 86400));
+      $('h').textContent = pad(Math.floor(sec % 86400 / 3600));
+      $('m').textContent = pad(Math.floor(sec % 3600 / 60));
+      $('s').textContent = pad(sec % 60);
+    }
+    tick(); setInterval(tick, 1000);
+
+    /* ---------- renderer ---------- */
+    var canvas = $('c'), renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
+    } catch (e) {
+      showFallback('这个浏览器没有启用 WebGL。请在浏览器设置里打开“硬件加速”，或换用最新版 Chrome、Edge、Safari 后重试。');
+      return;
+    }
+    renderer.setClearColor(0x000000, 0);
+    var scene = new THREE.Scene();
+    var FOV = 45;
+    var camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
+    var root = new THREE.Group(); root.position.y = 0.3; scene.add(root);
+
+    function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+    var rnd = mulberry32(20261225);
+
+    var shared = { uTime: { value: 0 }, uMix: { value: reduce ? 1 : 0.15 }, uScale: { value: 900 } };
+
+    var VERT = [
+      'attribute vec3 aScatter; attribute vec3 aColor; attribute vec2 aMeta;',
+      'uniform float uTime, uMix, uScale, uTw;',
+      'varying vec3 vColor; varying float vGain;',
+      'void main(){',
+      '  float e = uMix*uMix*(3.0-2.0*uMix);',
+      '  vec3 p = mix(aScatter, position, e);',
+      '  float ang = (1.0-e)*2.6*(0.4+aMeta.y);',
+      '  float c = cos(ang), s = sin(ang);',
+      '  p.xz = mat2(c,-s,s,c)*p.xz;',
+      '  p += (1.0-e)*0.35*vec3(sin(uTime*0.7+aMeta.y*40.0), cos(uTime*0.6+aMeta.y*31.0), sin(uTime*0.5+aMeta.y*23.0));',
+      '  vec4 mv = modelViewMatrix*vec4(p,1.0);',
+      '  float tw = 0.5+0.5*sin(uTime*(1.2+fract(aMeta.y*13.7)*2.8)+aMeta.y*56.5);',
+      '  vGain = mix(1.0, 0.3+0.9*tw, uTw);',
+      '  vColor = aColor;',
+      '  float sz = aMeta.x*uScale/(-mv.z)*mix(1.0, 0.7+0.6*tw, uTw);',
+      '  gl_PointSize = clamp(sz, 1.0, 120.0);',
+      '  gl_Position = projectionMatrix*mv;',
+      '}'
+    ].join('\n');
+
+    var FRAG = [
+      'precision mediump float;',
+      'uniform float uHard, uGain;',
+      'varying vec3 vColor; varying float vGain;',
+      'void main(){',
+      '  vec2 pc = gl_PointCoord-0.5; pc.y = -pc.y; float d = length(pc);',
+      '  if(uHard>0.5){',
+      '    if(d>0.5) discard;',
+      '    float z = sqrt(max(0.0,1.0-4.0*d*d));',
+      '    vec3 n = normalize(vec3(pc*2.0,z));',
+      '    vec3 l = normalize(vec3(-0.4,0.6,0.7));',
+      '    float diff = max(dot(n,l),0.0);',
+      '    float spec = pow(max(dot(reflect(-l,n),vec3(0.0,0.0,1.0)),0.0),22.0);',
+      '    vec3 col = vColor*(0.22+0.95*diff)+vec3(1.0,0.95,0.85)*spec*0.9+vColor*0.18*(1.0-z);',
+      '    gl_FragColor = vec4(col,1.0);',
+      '  } else {',
+      '    float a = smoothstep(0.5,0.0,d); a = a*a;',
+      '    float core = smoothstep(0.16,0.0,d);',
+      '    gl_FragColor = vec4(vColor*vGain*uGain+core*0.45*vGain, a);',
+      '  }',
+      '}'
+    ].join('\n');
+
+    function scat() {
+      var u = rnd() * 2 - 1, th = rnd() * 6.2832, rr = 7 + rnd() * 11, s = Math.sqrt(1 - u * u);
+      return [rr * s * Math.cos(th), rr * u * 0.85, rr * s * Math.sin(th)];
+    }
+
+    function makePoints(count, fill, o) {
+      var pos = new Float32Array(count * 3), col = new Float32Array(count * 3), meta = new Float32Array(count * 2), sc = new Float32Array(count * 3);
+      for (var i = 0; i < count; i++) {
+        var v = fill(i), q = scat();
+        pos[i * 3] = v[0]; pos[i * 3 + 1] = v[1]; pos[i * 3 + 2] = v[2];
+        col[i * 3] = v[3]; col[i * 3 + 1] = v[4]; col[i * 3 + 2] = v[5];
+        meta[i * 2] = v[6]; meta[i * 2 + 1] = rnd();
+        sc[i * 3] = q[0]; sc[i * 3 + 1] = q[1]; sc[i * 3 + 2] = q[2];
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('aScatter', new THREE.BufferAttribute(sc, 3));
+      g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+      g.setAttribute('aMeta', new THREE.BufferAttribute(meta, 2));
+      var hard = !!o.hard;
+      var m = new THREE.ShaderMaterial({
+        uniforms: { uTime: shared.uTime, uMix: shared.uMix, uScale: shared.uScale, uTw: { value: o.tw || 0 }, uHard: { value: hard ? 1 : 0 }, uGain: { value: o.gain || 1 } },
+        vertexShader: VERT, fragmentShader: FRAG,
+        transparent: !hard, depthWrite: hard, depthTest: true,
+        blending: hard ? THREE.NoBlending : THREE.CustomBlending,
+        blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
+        blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor
+      });
+      var p = new THREE.Points(g, m); p.frustumCulled = false; root.add(p); return p;
+    }
+
+    /* ---------- tree shape ---------- */
+    var H = 9.0, YB = -4.5, MAXR = 3.7, TIERS = 7;
+    function radiusAt(t) {
+      var base = MAXR * Math.pow(Math.max(0, 1 - t), 0.92);
+      var ph = (t * TIERS) % 1;
+      return base * (0.72 + 0.28 * Math.pow(1 - ph, 0.8));
+    }
+    var TAU = Math.PI * 2;
+
+    makePoints(26000, function () {
+      var t = 1 - Math.sqrt(rnd()), R = radiusAt(t), k = 0.25 + 0.75 * Math.pow(rnd(), 0.4);
+      var r = R * k, a = rnd() * TAU, kk = Math.pow(k, 1.5), br = 0.7 + 0.5 * rnd();
+      var cr = (0.03 + (0.18 - 0.03) * kk) * br, cg = (0.30 + (0.85 - 0.30) * kk) * br, cb = (0.18 + (0.50 - 0.18) * kk) * br;
+      var f = rnd();
+      if (f < 0.07) { cr = 1.0 * (0.7 + 0.3 * rnd()); cg = 0.78 * (0.7 + 0.3 * rnd()); cb = 0.35; }
+      else if (f < 0.085) { cr = 0.9; cg = 1.0; cb = 0.95; }
+      return [r * Math.cos(a) + (rnd() - 0.5) * 0.1, YB + t * H + (rnd() - 0.5) * 0.12 - (r / Math.max(R, 0.01)) * 0.1, r * Math.sin(a) + (rnd() - 0.5) * 0.1, cr, cg, cb, 0.03 + 0.05 * rnd()];
+    }, { tw: 0.35, gain: 0.7 });
+
+    makePoints(700, function () {
+      var a = rnd() * TAU, r = 0.28 + 0.12 * rnd();
+      return [r * Math.cos(a), YB - 0.9 + rnd() * 1.0, r * Math.sin(a), 0.55, 0.32, 0.14, 0.05 + 0.03 * rnd()];
+    }, { tw: 0.2, gain: 0.8 });
+
+    makePoints(1500, function (i) {
+      var s = i / 1500, t = 0.03 + 0.94 * s, a = s * TAU * 6.5, r = radiusAt(t) * 1.07 + 0.12;
+      return [r * Math.cos(a) + (rnd() - 0.5) * 0.06, YB + t * H + (rnd() - 0.5) * 0.06, r * Math.sin(a) + (rnd() - 0.5) * 0.06, 1.0, 0.78, 0.34, 0.05 + 0.04 * rnd()];
+    }, { tw: 0.5, gain: 1.1 });
+
+    var LC = [[1.0, 0.86, 0.56], [1.0, 0.58, 0.62], [0.72, 0.9, 1.0], [1.0, 0.95, 0.8]];
+    makePoints(300, function () {
+      var t = 0.05 + 0.88 * rnd(), a = rnd() * TAU, r = radiusAt(t) * (0.96 + 0.1 * rnd()), c = LC[Math.floor(rnd() * LC.length)];
+      return [r * Math.cos(a), YB + t * H, r * Math.sin(a), c[0], c[1], c[2], 0.13 + 0.09 * rnd()];
+    }, { tw: 1.0, gain: 1.3 });
+
+    var OC = [[0.95, 0.72, 0.25], [0.78, 0.08, 0.14], [0.97, 0.88, 0.72], [0.12, 0.55, 0.45], [0.95, 0.72, 0.25], [0.66, 0.06, 0.12]];
+    var ON = 64;
+    makePoints(ON, function (i) {
+      var t = 0.05 + 0.8 * Math.pow(i / (ON - 1), 1.1), a = i * 2.39996, r = radiusAt(t) * 1.03 + 0.06, c = OC[i % OC.length];
+      return [r * Math.cos(a), YB + t * H, r * Math.sin(a), c[0], c[1], c[2], (0.2 + 0.14 * rnd()) * (1.1 - 0.5 * t)];
+    }, { hard: true });
+
+    var STAR_Y = YB + H + 0.55;
+    makePoints(3600, function () {
+      var th = rnd() * TAU, u = (th - Math.PI / 2) * 5 / TAU, f = u - Math.round(u), tri = Math.abs(f) * 2;
+      var bound = 0.78 + (0.34 - 0.78) * tri, rr = bound * Math.sqrt(rnd()), q = rr / bound;
+      var z = (rnd() - 0.5) * 0.9 * (1 - q * 0.85);
+      var w = 1 - q * 0.45;
+      return [rr * Math.cos(th), STAR_Y + rr * Math.sin(th), z, 1.0 * w, (0.82 + 0.15 * (1 - q)) * w, (0.42 + 0.4 * (1 - q)) * w, 0.045 + 0.05 * rnd()];
+    }, { tw: 0.6, gain: 1.2 });
+    var HALOS = [[0.5, 0.5], [1.0, 0.3], [1.8, 0.16]];
+    makePoints(3, function (i) { return [0, STAR_Y, 0.2, 1.0, 0.82, 0.45, HALOS[i][0]]; }, { tw: 0.5, gain: 0.55 });
+
+    makePoints(2000, function () {
+      var a = rnd() * TAU, r = 1.0 + Math.pow(rnd(), 0.7) * 4.8;
+      return [r * Math.cos(a), YB - 0.9 + (rnd() - 0.5) * 0.18, r * Math.sin(a), 1.0, 0.8, 0.45, 0.03 + 0.04 * rnd()];
+    }, { tw: 0.9, gain: 0.9 });
+
+    /* ---------- snow ---------- */
+    var SN = 1400, sSeed = new Float32Array(SN * 4), sSize = new Float32Array(SN), sPos = new Float32Array(SN * 3);
+    for (var i = 0; i < SN; i++) {
+      sSeed[i * 4] = (rnd() - 0.5) * 22; sSeed[i * 4 + 1] = rnd() * 20; sSeed[i * 4 + 2] = (rnd() - 0.5) * 18; sSeed[i * 4 + 3] = 0.25 + rnd() * 0.55;
+      sSize[i] = 0.05 + rnd() * 0.09;
+    }
+    var sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+    sg.setAttribute('aSeed', new THREE.BufferAttribute(sSeed, 4));
+    sg.setAttribute('aSize', new THREE.BufferAttribute(sSize, 1));
+    var sm = new THREE.ShaderMaterial({
+      uniforms: { uTime: shared.uTime, uScale: shared.uScale },
+      vertexShader: [
+        'attribute vec4 aSeed; attribute float aSize;',
+        'uniform float uTime, uScale; varying float vA;',
+        'void main(){',
+        '  float y = mod(aSeed.y-uTime*aSeed.w, 20.0)-9.0;',
+        '  float x = aSeed.x+sin(uTime*0.5+aSeed.y)*0.7;',
+        '  float z = aSeed.z+cos(uTime*0.4+aSeed.x)*0.5;',
+        '  vA = smoothstep(-9.0,-7.5,y)*smoothstep(11.0,9.5,y);',
+        '  vec4 mv = modelViewMatrix*vec4(x,y,z,1.0);',
+        '  gl_PointSize = clamp(aSize*uScale/(-mv.z), 1.0, 14.0);',
+        '  gl_Position = projectionMatrix*mv;',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'precision mediump float; varying float vA;',
+        'void main(){',
+        '  float d = length(gl_PointCoord-0.5);',
+        '  float a = smoothstep(0.5,0.05,d)*vA;',
+        '  gl_FragColor = vec4(vec3(0.86,0.94,1.0)*0.9, a*0.85);',
+        '}'
+      ].join('\n'),
+      transparent: true, depthWrite: false,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
+      blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor
+    });
+    var snow = new THREE.Points(sg, sm); snow.frustumCulled = false; scene.add(snow);
+
+    /* ---------- photo ornaments ---------- */
+    var photoGroup = new THREE.Group(); root.add(photoGroup);
+    var photos = [], photoMeshes = [], MAXP = 18, placeholdersActive = true;
+    var frameMat = new THREE.MeshBasicMaterial({ color: 0xf5e6c4 });
+    var rimMat = new THREE.MeshBasicMaterial({ color: 0xe9c46a });
+
+    function layoutPhotos() {
+      var n = photos.length;
+      for (var i = 0; i < n; i++) { photos[i].t = 0.16 + 0.6 * (i + 0.5) / n; photos[i].a0 = i * 2.399963; }
+    }
+    function addPhoto(cv, url) {
+      var tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+      var asp = cv.width / cv.height, h = 1.35, w = h * asp;
+      if (w > 1.9) { w = 1.9; h = w / asp; }
+      if (w < 0.9) { w = 0.9; h = w / asp; }
+      var g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+      var rim = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.24, h + 0.5), rimMat); rim.position.set(0, -0.01, -0.012); inner.add(rim);
+      var back = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.16, h + 0.42), frameMat); inner.add(back);
+      var picMat = new THREE.MeshBasicMaterial({ map: tex });
+      var pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), picMat); pic.position.set(0, 0.13, 0.01); inner.add(pic);
+      inner.rotation.z = (rnd() - 0.5) * 0.22;
+      photoGroup.add(g);
+      var q = scat();
+      var it = { group: g, pic: pic, tex: tex, url: url, t: 0, a0: 0, ph: rnd() * 6.28, sc: new THREE.Vector3(q[0] * 0.8, q[1] * 0.8, q[2] * 0.8), parts: [rim, back, pic] };
+      pic.userData.item = it; photos.push(it); photoMeshes.push(pic); layoutPhotos();
+    }
+    function removePhoto(it) {
+      var k = photos.indexOf(it); if (k < 0) return;
+      photos.splice(k, 1); photoMeshes.splice(photoMeshes.indexOf(it.pic), 1);
+      photoGroup.remove(it.group);
+      it.parts.forEach(function (m) { m.geometry.dispose(); });
+      it.pic.material.dispose(); it.tex.dispose(); layoutPhotos();
+    }
+
+    var PH = [['平安', '#0f6b4a', '#04140d'], ['喜乐', '#8a1c2b', '#2a0610'], ['团圆', '#b98a30', '#2b1d06'], ['好运', '#13594f', '#04161a'], ['Joy', '#6b2d5c', '#1a0816'], ['Noël', '#1f4e79', '#08121f']];
+    function placeholder(i) {
+      var c = document.createElement('canvas'); c.width = c.height = 512;
+      var x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 512, 512);
+      g.addColorStop(0, PH[i][1]); g.addColorStop(1, PH[i][2]); x.fillStyle = g; x.fillRect(0, 0, 512, 512);
+      x.strokeStyle = 'rgba(233,196,106,0.55)'; x.lineWidth = 3; x.translate(256, 256);
+      for (var k = 0; k < 6; k++) {
+        x.rotate(Math.PI / 3); x.beginPath();
+        x.moveTo(0, 0); x.lineTo(0, -210);
+        x.moveTo(0, -120); x.lineTo(46, -160); x.moveTo(0, -120); x.lineTo(-46, -160);
+        x.moveTo(0, -170); x.lineTo(30, -196); x.moveTo(0, -170); x.lineTo(-30, -196);
+        x.stroke();
+      }
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.fillStyle = 'rgba(3,13,9,0.55)'; x.beginPath(); x.arc(256, 256, 118, 0, TAU); x.fill();
+      x.fillStyle = '#f7e9c8'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '600 96px "Noto Serif SC","Cormorant Garamond","Songti SC",serif'; x.fillText(PH[i][0], 256, 258);
+      x.font = 'italic 30px "Cormorant Garamond",serif'; x.fillStyle = 'rgba(247,233,200,0.75)'; x.fillText('2026', 256, 458);
+      return c;
+    }
+    for (var pi = 0; pi < PH.length; pi++) { var pc = placeholder(pi); addPhoto(pc, pc.toDataURL('image/jpeg', 0.9)); }
+
+    var fileInput = $('file');
+    $('bPhoto').addEventListener('click', function () { fileInput.click(); });
+    function readFile(f) {
+      var url = URL.createObjectURL(f), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        while (photos.length >= MAXP) removePhoto(photos[0]);
+        addPhoto(c, c.toDataURL('image/jpeg', 0.92));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); toast('这张图片无法读取：' + f.name); };
+      img.src = url;
+    }
+    fileInput.addEventListener('change', function () {
+      var files = Array.prototype.filter.call(fileInput.files || [], function (f) { return /^image\//.test(f.type); }).slice(0, MAXP);
+      if (!files.length) return;
+      if (placeholdersActive) { photos.slice().forEach(removePhoto); placeholdersActive = false; }
+      files.forEach(readFile); fileInput.value = '';
+    });
+
+    var lb = $('lb'), lbImg = $('lbImg');
+    var lbIndex = 0, lbTimer = 0;
+    function showAt(i) {
+      var n = photos.length; if (!n) return;
+      lbIndex = (i % n + n) % n;
+      lbImg.src = photos[lbIndex].url;
+      lbImg.classList.remove('pop'); void lbImg.offsetWidth; lbImg.classList.add('pop');
+      $('lbNote').textContent = (lbIndex + 1) + ' / ' + n + (lbTimer ? ' · 每 2 秒切换，松开关闭' : ' · 点击任意处关闭');
+      if (lbTimer) { lb.classList.remove('auto'); void lb.offsetWidth; lb.classList.add('auto'); }
+    }
+    function closeLb() { clearInterval(lbTimer); lbTimer = 0; lb.classList.remove('auto'); lb.hidden = true; lbImg.removeAttribute('src'); }
+    function openLb(it, auto) {
+      closeLb(); lb.hidden = false;
+      if (auto) lbTimer = setInterval(function () { showAt(lbIndex + 1); }, 2000);
+      showAt(photos.indexOf(it));
+    }
+    lb.addEventListener('click', closeLb);
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeLb();
+      else if (!lb.hidden && e.key === 'ArrowRight') showAt(lbIndex + 1);
+      else if (!lb.hidden && e.key === 'ArrowLeft') showAt(lbIndex - 1);
+    });
+
+    var rc = new THREE.Raycaster(), ndc = new THREE.Vector2(), tmpV = new THREE.Vector3();
+    function pickPhoto(e) {
+      var r = canvas.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      rc.setFromCamera(ndc, camera);
+      var h = rc.intersectObjects(photoMeshes, false);
+      return h.length ? h[0].object.userData.item : null;
+    }
+    function frontPhoto() {
+      var best = null, bz = -1e9;
+      photos.forEach(function (it) {
+        it.group.getWorldPosition(tmpV); tmpV.applyMatrix4(camera.matrixWorldInverse);
+        if (tmpV.z > bz) { bz = tmpV.z; best = it; }
+      });
+      return best;
+    }
+
+    /* ---------- controls ---------- */
+    var yaw = 0.5, pitch = 0.1, zoom = 1, zoomTarget = 1, autoRot = !reduce, assembled = true, mixTarget = 1, handSeen = 0;
+    var pts = new Map(), moved = 0, pinch = 0;
+    function pdist() { var a = Array.from(pts.values()); return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+    canvas.addEventListener('pointerdown', function (e) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0;
+      if (pts.size === 2) pinch = pdist();
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      var p = pts.get(e.pointerId); if (!p) return;
+      var dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy);
+      p.x = e.clientX; p.y = e.clientY;
+      if (pts.size === 1) { yaw += dx * 0.0065; pitch = Math.max(-0.35, Math.min(0.6, pitch + dy * 0.004)); }
+      else if (pts.size === 2) { var d = pdist(); if (pinch > 0 && d > 0) zoomTarget = Math.max(0.6, Math.min(1.5, zoomTarget * pinch / d)); pinch = d; }
+    });
+    function up(e) {
+      if (pts.size === 1 && moved < 6 && e.type === 'pointerup') {
+        var hit = pickPhoto(e);
+        if (hit) openLb(hit, false); else toggle();
+      }
+      pts.delete(e.pointerId);
+    }
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      zoomTarget = Math.max(0.6, Math.min(1.5, zoomTarget * Math.exp(e.deltaY * 0.001)));
+    }, { passive: false });
+
+    var bA = $('bAssemble'), bS = $('bSpin');
+    function setAssembled(v) { assembled = v; mixTarget = v ? 1 : 0; bA.textContent = v ? '散开' : '聚合'; }
+    function toggle() { setAssembled(!assembled); }
+    bA.addEventListener('click', toggle);
+    bS.setAttribute('aria-pressed', String(autoRot));
+    bS.addEventListener('click', function () { autoRot = !autoRot; bS.setAttribute('aria-pressed', String(autoRot)); });
+
+    /* ---------- hand gestures (MediaPipe Hands, loaded only when switched on) ---------- */
+    var bG = $('bGesture'), camBox = $('camBox'), camState = $('camState'), video = $('cam');
+    var hands = null, stream = null, running = false, busy = false, handsBase = '', cand = 'none', candN = 0, cur = 'none', lastX = null, xs = null, lbByGesture = false;
+    var GNAME = { open: '张掌 · 散开', fist: '握拳 · 聚合', pinch: '捏合 · 放大', other: '移动手掌旋转', none: '未检测到手' };
+
+    function loadHandsLib() {
+      return new Promise(function (resolve, reject) {
+        var list = [
+          'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js',
+          'https://unpkg.com/@mediapipe/hands@0.4.1675469240/hands.js'
+        ], i = 0;
+        (function next() {
+          if (typeof Hands !== 'undefined' && handsBase) { resolve(); return; }
+          if (i >= list.length) { reject(new Error('手势模型库加载失败，请检查网络')); return; }
+          var src = list[i++], s = document.createElement('script'), done = false, t;
+          function skip() { if (done) return; done = true; clearTimeout(t); next(); }
+          t = setTimeout(skip, 10000);
+          s.onload = function () { if (done) return; done = true; clearTimeout(t); handsBase = src.replace(/hands\.js$/, ''); resolve(); };
+          s.onerror = skip; s.src = src; document.head.appendChild(s);
+        })();
+      });
+    }
+
+    function d2(a, b) { return Math.hypot((a.x - b.x) * 1.333, a.y - b.y); }
+    function classify(lm) {
+      var palm = d2(lm[0], lm[9]) || 0.1;
+      function ext(tip, pip) { return d2(lm[tip], lm[0]) > d2(lm[pip], lm[0]) * 1.1; }
+      var e1 = ext(8, 6), e2 = ext(12, 10), e3 = ext(16, 14), e4 = ext(20, 18);
+      var n = (e1 ? 1 : 0) + (e2 ? 1 : 0) + (e3 ? 1 : 0) + (e4 ? 1 : 0);
+      var others = (e2 ? 1 : 0) + (e3 ? 1 : 0) + (e4 ? 1 : 0);
+      if (d2(lm[4], lm[8]) < 0.3 * palm && d2(lm[8], lm[0]) > 1.15 * palm) return 'pinch';
+      if (n >= 4) return 'open';
+      if (n === 0) return 'fist';
+      return 'other';
+    }
+    function commit(g) {
+      if (g === cur) return;
+      var prev = cur; cur = g;
+      if (prev === 'pinch' && lbByGesture) { closeLb(); lbByGesture = false; }
+      if (g === 'open') setAssembled(false);
+      else if (g === 'fist') setAssembled(true);
+      else if (g === 'pinch') { var it = frontPhoto(); if (it) { openLb(it, true); lbByGesture = true; } }
+    }
+    function onHands(res) {
+      var lms = res.multiHandLandmarks;
+      if (!lms || !lms.length) {
+        if (cand === 'none') candN++; else { cand = 'none'; candN = 1; }
+        if (candN >= 8) commit('none');
+        lastX = null; xs = null; camState.textContent = GNAME.none; return;
+      }
+      var lm = lms[0], raw = classify(lm);
+      if (raw === cand) candN++; else { cand = raw; candN = 1; }
+      if (candN >= (cur === 'pinch' ? 6 : 4)) commit(cand);
+      camState.textContent = GNAME[cand] || GNAME.other;
+      handSeen = performance.now();
+      var x = 1 - lm[9].x; xs = xs === null ? x : xs * 0.6 + x * 0.4;
+      if (lastX !== null && cand !== 'pinch') { var dx = xs - lastX; if (Math.abs(dx) > 0.002) yaw += dx * 6.0; }
+      lastX = xs;
+    }
+    function handLoop() {
+      if (!running) return;
+      if (video.readyState >= 2 && !busy) {
+        busy = true;
+        hands.send({ image: video }).then(function () { busy = false; }, function () { busy = false; });
+      }
+      requestAnimationFrame(handLoop);
+    }
+    function stopGesture() {
+      running = false;
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+      video.srcObject = null; camBox.hidden = true; cur = 'none'; cand = 'none'; lastX = null; xs = null;
+      if (lbByGesture) { closeLb(); lbByGesture = false; }
+      bG.setAttribute('aria-pressed', 'false');
+    }
+    async function startGesture() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        toast('这个环境不支持打开摄像头。请把页面下载后，用 Chrome 或 Edge 直接打开再试。'); return;
+      }
+      bG.setAttribute('aria-pressed', 'true'); camBox.hidden = false; camState.textContent = '正在加载手势模型…';
+      try {
+        await loadHandsLib();
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+        video.srcObject = stream; await video.play();
+        if (!hands) {
+          hands = new Hands({ locateFile: function (f) { return handsBase + f; } });
+          hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+          hands.onResults(onHands);
+          await hands.initialize();
+        }
+        running = true; camState.textContent = GNAME.none; handLoop();
+        toast('手势已开启：张掌散开，握拳聚合，左右移动手掌旋转；拇指和食指捏合放大照片，保持捏合每 2 秒切换下一张，松开关闭', 9000);
+      } catch (err) {
+        stopGesture();
+        var m = (err && err.name === 'NotAllowedError') ? '没有获得摄像头权限。请在浏览器地址栏允许使用摄像头后重试。'
+          : (err && err.name === 'NotFoundError') ? '没有找到可用的摄像头。'
+          : '手势功能启动失败：' + ((err && err.message) || '未知错误') + '。请把页面下载后，用 Chrome 或 Edge 直接打开再试。';
+        toast(m, 9000);
+      }
+    }
+    bG.addEventListener('click', function () { if (running || bG.getAttribute('aria-pressed') === 'true') stopGesture(); else startGesture(); });
+
+    /* ---------- sizing + loop ---------- */
+    var aspect = 1;
+    function resize() {
+      var w = window.innerWidth, h = window.innerHeight, pr = Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+      camera.aspect = w / h; camera.updateProjectionMatrix(); aspect = w / h;
+      shared.uScale.value = h * pr / (2 * Math.tan(FOV * Math.PI / 360));
+    }
+    window.addEventListener('resize', resize); resize();
+
+    var last = performance.now();
+    function frame(now) {
+      var dt = Math.min(0.05, (now - last) / 1000); last = now;
+      shared.uTime.value += dt;
+      shared.uMix.value += (mixTarget - shared.uMix.value) * (1 - Math.exp(-dt * 2.2));
+      var handActive = running && now - handSeen < 600;
+      if (autoRot && pts.size === 0 && !handActive) yaw += dt * 0.18;
+      zoom += (zoomTarget - zoom) * (1 - Math.exp(-dt * 8));
+      root.rotation.y = yaw; root.rotation.x = pitch;
+      var dist = Math.max(15.5, 9.4 / (0.828 * aspect)) * zoom;
+      camera.position.set(0, 1.0, dist); camera.lookAt(0, 0.2, 0);
+
+      /* photo ornaments: orbit the tree, or drift apart with the particles */
+      var e = shared.uMix.value; e = e * e * (3 - 2 * e);
+      var tm = shared.uTime.value, orbit = tm * 0.12;
+      for (var i = 0; i < photos.length; i++) {
+        var it = photos[i], ang = it.a0 + orbit, r = radiusAt(it.t) + 1.2;
+        var ox = r * Math.cos(ang), oy = YB + it.t * H + Math.sin(tm * 0.8 + it.ph) * 0.08, oz = r * Math.sin(ang);
+        var dr = (1 - e) * 0.35;
+        it.group.position.set(
+          it.sc.x + (ox - it.sc.x) * e + Math.sin(tm * 0.7 + it.ph * 7) * dr,
+          it.sc.y + (oy - it.sc.y) * e + Math.cos(tm * 0.6 + it.ph * 5) * dr,
+          it.sc.z + (oz - it.sc.z) * e + Math.sin(tm * 0.5 + it.ph * 3) * dr);
+      }
+      root.updateMatrixWorld(true);
+      for (var j = 0; j < photos.length; j++) photos[j].group.lookAt(camera.position);
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+})();
+</script>
+
+</body>
+</html>
