@@ -170,6 +170,7 @@ button[aria-pressed="false"] { color: var(--muted); }
   <p class="hint" id="hint">拖动旋转 · 滚轮或双指缩放</p>
   <div class="actions">
     <button id="btn-explode" type="button">散开</button>
+    <button id="btn-firework" type="button">放烟花</button>
     <button id="btn-view" type="button" aria-pressed="false">看照片</button>
     <button id="btn-photo" type="button">添加照片</button>
     <button id="btn-clear" type="button">清除照片</button>
@@ -402,11 +403,34 @@ button[aria-pressed="false"] { color: var(--muted); }
     '  gl_FragColor = vec4(0.92, 0.96, 1.0, smoothstep(0.5, 0.1, d) * 0.85);',
     '}'
   ].join('\n');
+  var fwVS = [
+    'uniform mat4 uMV; uniform mat4 uProj; uniform float uScale;',
+    'attribute vec3 position; attribute vec3 aColor; attribute float aSize; attribute float aAlpha;',
+    'varying vec3 vColor; varying float vAlpha;',
+    'void main() {',
+    '  vec4 mv = uMV * vec4(position, 1.0);',
+    '  gl_Position = uProj * mv;',
+    '  gl_PointSize = max(aSize * uScale / max(-mv.z, 1.0), 1.5);',
+    '  vColor = aColor;',
+    '  vAlpha = aAlpha;',
+    '}'
+  ].join('\n');
+  var fwFS = [
+    'precision mediump float;',
+    'varying vec3 vColor; varying float vAlpha;',
+    'void main() {',
+    '  float d = length(gl_PointCoord - vec2(0.5));',
+    '  if (d > 0.5) discard;',
+    '  float core = 1.0 - d * 2.0;',
+    '  gl_FragColor = vec4(vColor * (0.65 + 1.15 * core), core * core * vAlpha);',
+    '}'
+  ].join('\n');
 
-  var treeProg, snowProg;
+  var treeProg, snowProg, fwProg;
   try {
     treeProg = makeProgram(treeVS, treeFS);
     snowProg = makeProgram(snowVS, snowFS);
+    fwProg = makeProgram(fwVS, fwFS);
   } catch (err) {
     fallback.hidden = false;
     return;
@@ -445,6 +469,206 @@ button[aria-pressed="false"] { color: var(--muted); }
   };
   ['uMV', 'uProj', 'uTime', 'uMix', 'uScale', 'uGain'].forEach(function (n) { tree.u[n] = gl.getUniformLocation(treeProg, n); });
   ['uMV', 'uProj', 'uTime', 'uScale'].forEach(function (n) { snow.u[n] = gl.getUniformLocation(snowProg, n); });
+
+  /* ---------- fireworks (opening show + romantic heart burst) ---------- */
+  var MAX_FW = isMobile ? 2200 : 3800;
+  var fwPos = new Float32Array(MAX_FW * 3);
+  var fwCol = new Float32Array(MAX_FW * 3);
+  var fwSize = new Float32Array(MAX_FW);
+  var fwAlpha = new Float32Array(MAX_FW);
+  var fwVel = new Float32Array(MAX_FW * 3);
+  var fwAge = new Float32Array(MAX_FW);
+  var fwLife = new Float32Array(MAX_FW);
+  var fwDrag = new Float32Array(MAX_FW);
+  var fwGrav = new Float32Array(MAX_FW);
+  var fwPhase = new Float32Array(MAX_FW);
+  var fwCount = 0;
+
+  function makeDynBuffer(arr) {
+    var b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.DYNAMIC_DRAW);
+    return b;
+  }
+  var fw = {
+    prog: fwProg,
+    attrs: bindAttrs(fwProg, [
+      ['position', makeDynBuffer(fwPos), 3],
+      ['aColor', makeDynBuffer(fwCol), 3],
+      ['aSize', makeDynBuffer(fwSize), 1],
+      ['aAlpha', makeDynBuffer(fwAlpha), 1]
+    ]),
+    u: {
+      uMV: gl.getUniformLocation(fwProg, 'uMV'),
+      uProj: gl.getUniformLocation(fwProg, 'uProj'),
+      uScale: gl.getUniformLocation(fwProg, 'uScale')
+    }
+  };
+
+  function spawnFwParticle(x, y, z, vx, vy, vz, r, g, b, size, life, drag, grav) {
+    if (fwCount >= MAX_FW) return;
+    var k = fwCount++;
+    var k3 = k * 3;
+    fwPos[k3] = x; fwPos[k3 + 1] = y; fwPos[k3 + 2] = z;
+    fwVel[k3] = vx; fwVel[k3 + 1] = vy; fwVel[k3 + 2] = vz;
+    fwCol[k3] = r; fwCol[k3 + 1] = g; fwCol[k3 + 2] = b;
+    fwSize[k] = size * sizeMul;
+    fwAlpha[k] = 1.0;
+    fwAge[k] = 0;
+    fwLife[k] = life;
+    fwDrag[k] = drag;
+    fwGrav[k] = grav;
+    fwPhase[k] = Math.random() * TAU;
+  }
+
+  var HEART_PAL = [
+    [1.0, 0.36, 0.66],
+    [1.0, 0.72, 0.86],
+    [1.0, 0.85, 0.48],
+    [1.0, 0.96, 0.92]
+  ];
+  var GOLD_PAL = [
+    [1.0, 0.85, 0.42],
+    [1.0, 0.95, 0.75],
+    [0.65, 0.86, 1.0],
+    [1.0, 0.65, 0.78]
+  ];
+
+  function burstHeart(cx, cy, cz, scaleK) {
+    var outerN = isMobile ? 260 : 420;
+    var innerN = isMobile ? 120 : 200;
+    var emberN = isMobile ? 80 : 140;
+    var i, t, hx, hy, c, spd;
+    for (i = 0; i < outerN; i++) {
+      t = (i / outerN) * TAU + (Math.random() - 0.5) * 0.04;
+      hx = 16 * Math.pow(Math.sin(t), 3) / 16;
+      hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16;
+      c = HEART_PAL[i % HEART_PAL.length];
+      spd = (6.8 + Math.random() * 1.1) * scaleK;
+      spawnFwParticle(
+        cx, cy, cz,
+        hx * spd + (Math.random() - 0.5) * 0.45,
+        hy * spd + (Math.random() - 0.5) * 0.45,
+        (Math.random() - 0.5) * 1.1,
+        c[0], c[1], c[2],
+        0.16 + Math.random() * 0.12,
+        2.1 + Math.random() * 0.8,
+        2.6, 0.65
+      );
+    }
+    for (i = 0; i < innerN; i++) {
+      t = Math.random() * TAU;
+      var rf = 0.45 + Math.random() * 0.35;
+      hx = 16 * Math.pow(Math.sin(t), 3) / 16 * rf;
+      hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16 * rf;
+      c = HEART_PAL[(i + 1) % HEART_PAL.length];
+      spd = (5.4 + Math.random() * 1.2) * scaleK;
+      spawnFwParticle(
+        cx, cy, cz,
+        hx * spd, hy * spd, (Math.random() - 0.5) * 1.3,
+        c[0], c[1], c[2],
+        0.13 + Math.random() * 0.1,
+        1.7 + Math.random() * 0.7,
+        2.4, 0.75
+      );
+    }
+    for (i = 0; i < emberN; i++) {
+      var u = Math.random() * 2 - 1, a = Math.random() * TAU, s = Math.sqrt(1 - u * u);
+      var sp = (1.5 + Math.random() * 4.5) * scaleK;
+      c = HEART_PAL[i % 2 === 0 ? 3 : 2];
+      spawnFwParticle(
+        cx, cy, cz,
+        s * Math.cos(a) * sp, u * sp, s * Math.sin(a) * sp,
+        c[0], c[1], c[2],
+        0.11 + Math.random() * 0.1,
+        1.5 + Math.random() * 1.1,
+        1.8, 1.15
+      );
+    }
+  }
+
+  function burstSphere(cx, cy, cz, scaleK) {
+    var n = isMobile ? 220 : 360;
+    for (var i = 0; i < n; i++) {
+      var u = Math.random() * 2 - 1, a = Math.random() * TAU, s = Math.sqrt(1 - u * u);
+      var sp = (4.0 + Math.random() * 4.8) * scaleK;
+      var c = GOLD_PAL[i % GOLD_PAL.length];
+      spawnFwParticle(
+        cx, cy, cz,
+        s * Math.cos(a) * sp, u * sp, s * Math.sin(a) * sp,
+        c[0], c[1], c[2],
+        0.13 + Math.random() * 0.11,
+        1.5 + Math.random() * 0.8,
+        2.3, 1.05
+      );
+    }
+  }
+
+  var rockets = [];
+  function launchFirework(tx, ty, tz, kind, scaleK) {
+    rockets.push({
+      sx: tx * 0.35, sy: -0.6, sz: tz,
+      tx: tx, ty: ty, tz: tz,
+      age: 0, dur: 0.68 + Math.random() * 0.18,
+      kind: kind || 'heart', scaleK: scaleK || 1.0
+    });
+  }
+
+  function updateFireworks(dt, t) {
+    var i, k, k3;
+    for (i = rockets.length - 1; i >= 0; i--) {
+      var rk = rockets[i];
+      rk.age += dt;
+      var p = Math.min(1, rk.age / rk.dur);
+      var e = 1 - Math.pow(1 - p, 2.2);
+      var rx = rk.sx + (rk.tx - rk.sx) * e;
+      var ry = rk.sy + (rk.ty - rk.sy) * e;
+      var rz = rk.sz + (rk.tz - rk.sz) * e;
+      for (k = 0; k < (isMobile ? 2 : 3); k++) {
+        spawnFwParticle(
+          rx + (Math.random() - 0.5) * 0.08,
+          ry + (Math.random() - 0.5) * 0.08,
+          rz + (Math.random() - 0.5) * 0.08,
+          (Math.random() - 0.5) * 0.35, -0.8 - Math.random() * 0.9, (Math.random() - 0.5) * 0.35,
+          1.0, 0.84, 0.52, 0.12 + Math.random() * 0.06, 0.42 + Math.random() * 0.2, 1.2, 1.0
+        );
+      }
+      if (p >= 1) {
+        if (rk.kind === 'heart') burstHeart(rk.tx, rk.ty, rk.tz, rk.scaleK);
+        else burstSphere(rk.tx, rk.ty, rk.tz, rk.scaleK);
+        rockets.splice(i, 1);
+      }
+    }
+
+    for (i = fwCount - 1; i >= 0; i--) {
+      fwAge[i] += dt;
+      if (fwAge[i] >= fwLife[i]) {
+        var last = --fwCount;
+        if (i !== last) {
+          var i3 = i * 3, l3 = last * 3;
+          fwPos[i3] = fwPos[l3]; fwPos[i3 + 1] = fwPos[l3 + 1]; fwPos[i3 + 2] = fwPos[l3 + 2];
+          fwVel[i3] = fwVel[l3]; fwVel[i3 + 1] = fwVel[l3 + 1]; fwVel[i3 + 2] = fwVel[l3 + 2];
+          fwCol[i3] = fwCol[l3]; fwCol[i3 + 1] = fwCol[l3 + 1]; fwCol[i3 + 2] = fwCol[l3 + 2];
+          fwSize[i] = fwSize[last]; fwAlpha[i] = fwAlpha[last];
+          fwAge[i] = fwAge[last]; fwLife[i] = fwLife[last];
+          fwDrag[i] = fwDrag[last]; fwGrav[i] = fwGrav[last]; fwPhase[i] = fwPhase[last];
+        }
+        continue;
+      }
+      k3 = i * 3;
+      var damp = Math.exp(-fwDrag[i] * dt);
+      fwVel[k3] *= damp;
+      fwVel[k3 + 1] = fwVel[k3 + 1] * damp - fwGrav[i] * dt;
+      fwVel[k3 + 2] *= damp;
+      fwPos[k3] += fwVel[k3] * dt;
+      fwPos[k3 + 1] += fwVel[k3 + 1] * dt;
+      fwPos[k3 + 2] += fwVel[k3 + 2] * dt;
+
+      var lifeRatio = fwAge[i] / fwLife[i];
+      var tw = 0.72 + 0.28 * Math.sin(t * 12.0 + fwPhase[i]);
+      fwAlpha[i] = Math.pow(1 - lifeRatio, 1.35) * tw;
+    }
+  }
 
   function drawPoints(obj) {
     gl.useProgram(obj.prog);
@@ -532,13 +756,28 @@ button[aria-pressed="false"] { color: var(--muted); }
     zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.7, 1.8);
   }, { passive: false });
 
-  var target = 1, mix = reduce ? 1 : 0.55;
+  var target = reduce ? 1 : 0, mix = reduce ? 1 : 0.0;
   var btnExplode = document.getElementById('btn-explode');
+  var btnFirework = document.getElementById('btn-firework');
   var btnSpin = document.getElementById('btn-spin');
+  var fwClicks = 0;
   btnExplode.addEventListener('click', function () {
     target = target === 1 ? 0 : 1;
     btnExplode.textContent = target === 1 ? '散开' : '聚合';
   });
+  btnFirework.addEventListener('click', function () {
+    var xs = [0, -2.6, 2.6];
+    var tx = xs[fwClicks % xs.length] + (Math.random() - 0.5) * 0.6;
+    fwClicks++;
+    launchFirework(tx, 8.3 + Math.random() * 1.4, (Math.random() - 0.5) * 1.5, 'heart', 1.0);
+  });
+  if (!reduce) {
+    setTimeout(function () { launchFirework(-3.4, 8.2, -1.4, 'sphere', 0.85); }, 150);
+    setTimeout(function () { launchFirework(3.6, 8.7, -1.6, 'sphere', 0.85); }, 520);
+    setTimeout(function () { launchFirework(0.0, 8.6, 0.8, 'heart', 1.15); }, 900);
+    setTimeout(function () { target = 1; btnExplode.textContent = '散开'; }, 1650);
+    setTimeout(function () { launchFirework(2.4, 9.4, -1.0, 'heart', 0.9); }, 2150);
+  }
   btnSpin.setAttribute('aria-pressed', String(autoRotate));
   btnSpin.addEventListener('click', function () {
     autoRotate = !autoRotate;
@@ -1117,6 +1356,26 @@ button[aria-pressed="false"] { color: var(--muted); }
     gl.uniform1f(snow.u.uTime, reduce ? 0 : time);
     gl.uniform1f(snow.u.uScale, scale);
     finishPoints(snow, SN);
+
+    // fireworks: additive glow in upright sky space
+    updateFireworks(dt, time);
+    if (fwCount > 0) {
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.useProgram(fw.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, fw.attrs[0][1]);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, fwPos.subarray(0, fwCount * 3));
+      gl.bindBuffer(gl.ARRAY_BUFFER, fw.attrs[1][1]);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, fwCol.subarray(0, fwCount * 3));
+      gl.bindBuffer(gl.ARRAY_BUFFER, fw.attrs[2][1]);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, fwSize.subarray(0, fwCount));
+      gl.bindBuffer(gl.ARRAY_BUFFER, fw.attrs[3][1]);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, fwAlpha.subarray(0, fwCount));
+      drawPoints(fw);
+      gl.uniformMatrix4fv(fw.u.uMV, false, mul(view, trans(0, -5, 0)));
+      gl.uniformMatrix4fv(fw.u.uProj, false, proj);
+      gl.uniform1f(fw.u.uScale, scale);
+      finishPoints(fw, fwCount);
+    }
 
     drawPhotoList(pstate.focus, treeMV, time, 1.0, true);
   }
